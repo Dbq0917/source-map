@@ -177,6 +177,54 @@ const smg = new SourceMapGenerator();
 smg.toDecodedMap(); // { version: 3, names: [], sources: [], mappings: [] }
 ```
 
+## Crash symbolication (`@jridgewell/source-map/crash`)
+
+The crash entry point solves multi-bundle panels where dozens of packages ship
+identically named files (`index.ts`, `app.ts`, ...). A naive merge makes every
+frame resolve to whichever bundle was merged last: line numbers stay valid,
+but the displayed source belongs to the wrong package.
+
+### Why namespacing
+
+`mergeBundleMaps` prefixes every source with its owning bundle id
+(`<bundleId>/<original source>`) and keeps that bundle's own
+`sourcesContent` alongside it. Bundle identity becomes part of the source key,
+so same-named files across 40 packages can never alias each other. Duplicate
+or empty bundle ids are rejected rather than silently overwriting data.
+
+### Packing without losing sources
+
+`packCrashMap` keeps the full `sourcesContent` (never a numbers-only strip) and
+the mappings in decoded form, then deduplicates identical contents and applies
+`deflate-raw` + base64url. The artifact carries a content hash; `unpackCrashMap`
+re-inflates, verifies the hash, and hands back a map whose decoded mappings let
+`TraceMap` skip VLQ decoding on the cold path.
+
+### Registry, freshness, and memory
+
+`CrashMapRegistry` keeps at most one parsed map per `(appVersion, contentHash)`
+and shares it across every open panel through lightweight `CrashMapSession`s.
+
+- A new push has a new content hash, so the first query resolves against the
+  new bundle immediately — no process restart, no stale three-line offset.
+- Reopening a panel never re-parses the map; `release()` detaches the session
+  and allows the per-panel shell to be collected while the single shared map
+  stays resident.
+- `evictVersion(version)` removes a rollout and detaches any live sessions.
+
+```typescript
+import { mergeBundleMaps, packCrashMap, CrashMapRegistry } from '@jridgewell/source-map/crash';
+
+const merged = mergeBundleMaps(bundles); // [{ bundleId, map }, ...]
+const packed = await packCrashMap(merged); // upload artifact, sources retained
+
+const registry = new CrashMapRegistry();
+const session = await registry.publish(appVersion, merged);
+const frame = session.symbolicate({ line: 128, column: 0 });
+// frame.bundleId / frame.source / frame.line / frame.sourceContent / frame.sourceLineText
+registry.release(session); // close the panel
+```
+
 ## Known differences with other implementations
 
 This implementation has some differences with `source-map` and `source-map-js`.

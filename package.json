@@ -23,6 +23,14 @@
       },
       "./dist/source-map.cjs"
     ],
+    "./crash": [
+      {
+        "types": "./dist/types/crash/index.d.ts",
+        "require": "./dist/crash/index.cjs",
+        "import": "./dist/crash/index.mjs"
+      },
+      "./dist/crash/index.cjs"
+    ],
     "./package.json": "./package.json"
   },
   "files": [

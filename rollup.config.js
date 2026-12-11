@@ -6,7 +6,7 @@ const packageDependencies = JSON.parse(fs.readFileSync('./package.json')).depend
 
 function configure(mode) {
   let output;
-  switch(mode) {
+  switch (mode) {
     case 'browser':
       output = {
         format: 'umd',
@@ -19,7 +19,7 @@ function configure(mode) {
           '@jridgewell/gen-mapping': 'genMapping',
           '@jridgewell/trace-mapping': 'traceMapping',
         },
-      }
+      };
       break;
     case 'esm':
       output = { format: 'es', dir: 'dist', entryFileNames: '[name].mjs', sourcemap: true };
@@ -29,8 +29,16 @@ function configure(mode) {
       break;
   }
 
+  const input =
+    mode === 'browser'
+      ? 'src/source-map.ts'
+      : {
+          'source-map': 'src/source-map.ts',
+          'crash/index': 'src/crash/index.ts',
+        };
+
   return {
-    input: 'src/source-map.ts',
+    input,
     output,
     external: mode == 'browser' ? [] : Object.keys(packageDependencies),
     plugins: [
